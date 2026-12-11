@@ -725,3 +725,88 @@ ggplot(xStandings, aes(x = Label, y = xPoints)) +
   labs(title = "Expected PacWest Standings", x = NULL, y = "xPoints") +
   theme_minimal()
 ```
+
+```{r}
+library(dplyr)
+
+pts_2026 <- tibble(
+  Team     = c("HPU", "Vanguard", "Westmont", "Dominican", "Concordia",
+               "Point Loma", "Biola", "Hilo", "Chaminade", "Jessup"),
+  pts_2026 = c(19, 19, 17, 16, 15, 15, 13, 12, 2, 1)
+)
+
+# Assumed columns: team, points
+actual_2025   <- standings  %>% select(Team, Points  = Points)
+expected_2025 <- xStandings %>% select(Team, xPoints = xPoints)
+
+df <- actual_2025 %>%
+  inner_join(expected_2025, by = "Team") %>%
+  left_join(pts_2026, by = "Team")
+
+# 2025 season: do xPoints match actual points? (all 13 teams)
+cor_2025 <- cor(df$xPoints, df$Points, method = "spearman")
+
+# 2026 season: how well does each 2025 measure predict 2026 points?
+# Only teams with a 2026 value (same teams for both, so it's a fair comparison)
+df26 <- df %>% filter(!is.na(pts_2026))
+
+cor_2026_xpts   <- cor(df26$xPoints, df26$pts_2026, method = "spearman")
+cor_2026_actual <- cor(df26$Points,  df26$pts_2026, method = "spearman")
+
+tibble(
+  comparison = c("2025: xPoints vs actual points",
+                 "2026: 2025 xPoints -> 2026 points",
+                 "2026: 2025 actual points -> 2026 points"),
+  n   = c(nrow(df), nrow(df26), nrow(df26)),
+  rho = c(cor_2025, cor_2026_xpts, cor_2026_actual)
+)
+```
+
+```{r}
+library(dplyr)
+library(gt)
+
+pts_2026 <- tibble(
+  Team     = c("HPU", "Vanguard", "Westmont", "Dominican", "Concordia",
+               "Point Loma", "Biola", "Hilo", "Chaminade", "Jessup"),
+  pts_2026 = c(19, 19, 17, 16, 15, 15, 13, 12, 2, 1)
+)
+
+actual_2025   <- standings  %>% select(Team, Points)
+expected_2025 <- xStandings %>% select(Team, xPoints)
+
+df <- actual_2025 %>%
+  inner_join(expected_2025, by = "Team") %>%
+  left_join(pts_2026, by = "Team")
+
+# 2025 fit: all 13 teams
+cor_2025 <- cor(df$xPoints, df$Points, method = "spearman")
+
+# 2026 forecast: only teams with a 2026 value
+df26 <- df %>% filter(!is.na(pts_2026))
+
+cor_2026_xpts   <- cor(df26$xPoints, df26$pts_2026, method = "spearman")
+cor_2026_actual <- cor(df26$Points,  df26$pts_2026, method = "spearman")
+
+results <- tibble(
+  Comparison = c("2025 fit: xPoints vs. actual points",
+                 "2026 forecast: 2025 xPoints",
+                 "2026 forecast: 2025 actual points"),
+  n   = c(nrow(df), nrow(df26), nrow(df26)),
+  rho = c(cor_2025, cor_2026_xpts, cor_2026_actual)
+)
+
+tbl <- results %>%
+  gt() %>%
+  fmt_number(rho, decimals = 2) %>%
+  cols_label(Comparison = "", n = "Teams", rho = "Correlation (ρ)") %>%
+  tab_header(title = "Do xPoints predict 2026 better than the standings?",
+             subtitle = "suggestive only") %>%
+  cols_align("center", c(n, rho)) %>%
+  tab_style(style = cell_text(weight = "bold"),
+            locations = cells_body(columns = rho)) %>%
+  tab_options(table.font.size = 14)
+
+tbl
+gtsave(tbl, "forecast_check.png")
+```
